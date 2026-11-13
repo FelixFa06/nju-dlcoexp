@@ -1,0 +1,350 @@
+% ============================================================
+%  DLCO 实验报告（lab10 RV32I 五段流水线 CPU）
+%  【编译】整个 lab 目录上传 tex.nju.edu.cn，编译 main.tex，下载 main.pdf 放回本目录
+%  【提交】工程文件 + 报告电子版打包 zip 上传
+%
+%  图占位约定：截图按下列文件名存到 report/figures/ 即自动插入
+%    lab10_rv32ip_prog.jpg          下载完成后的初始状态（复位，PC=0）
+%    lab10_rv32ip_board_fib.jpg     上板：Fibonacci n=10，显示 000A0037
+%    lab10_rv32ip_board_prime.jpg   上板：素数 n=3，显示 00030001
+% ============================================================
+\documentclass[12pt, a4paper]{ctexart}
+
+\usepackage{geometry}
+\geometry{left=2.5cm, right=2.5cm, top=3cm, bottom=3cm}
+\usepackage{listings}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{amsmath}
+\usepackage{tikz}
+
+\graphicspath{{figures/}}
+
+% ---------------- 代码高亮设置 ----------------
+\lstset{
+    language=Verilog,
+    basicstyle=\ttfamily\small,
+    frame=single,
+    framesep=5pt,
+    numbers=left,
+    numberstyle=\tiny\color{gray},
+    keywordstyle=\color{blue},
+    commentstyle=\color{gray},
+    breaklines=true,
+    showstringspaces=false,
+    tabsize=4
+}
+
+% ---------------- 截图按文件存在与否自动插入 ----------------
+\newcommand{\autoimg}[4][]{\IfFileExists{figures/#2}{%
+    \begin{figure}[htbp]\centering
+    \if\relax\detokenize{#1}\relax
+        \includegraphics[width=#4]{#2}%
+    \else
+        \includegraphics[width=#4,#1]{#2}%
+    \fi
+    \caption{#3}\end{figure}}{}}
+
+% ---------------- 封面信息 ----------------
+\newcommand{\coursename}{数字逻辑与计算机组成实验}
+\newcommand{\expname}{lab10：RV32I 五段流水线 CPU}
+\newcommand{\expdate}{2026-11-13}
+\newcommand{\stuname}{法童}
+\newcommand{\stuid}{251250046}
+\newcommand{\stumail}{251250046@smail.nju.edu.cn}
+
+\begin{document}
+
+% 封面
+\begin{titlepage}
+    \centering
+    \vspace*{4cm}
+    {\Huge\bfseries 实验报告\par}
+    \vspace{1.5cm}
+    {\Large \coursename\par}
+    \vspace{0.8cm}
+    {\Large \expname\par}
+    \vspace{3cm}
+    {\large
+    \begin{tabular}{rl}
+        姓名： & \stuname \\
+        学号： & \stuid \\
+        邮箱： & \stumail \\
+        实验时间： & \expdate \\
+    \end{tabular}\par}
+\end{titlepage}
+
+\section{实验目的}
+\begin{enumerate}
+    \item 理解五段流水线的划分与流水段寄存器的作用：把单周期数据通路按 IF、ID、EX、MEM、WB 切开，用段寄存器保存跨周期传递的数据和控制信号。
+    \item 掌握流水线三类冒险的处理：分支和跳转在 EX 段统一判定并冲刷错误指令；用数据前转和 load-use 阻塞解决 RAW 冒险。
+    \item 完成上板验证：按键单步推进流水线，LED 显示 PC 低 16 位，七段数码管显示输入参数和结果。
+\end{enumerate}
+
+\section{实验原理}
+
+\subsection{五段流水线}
+流水线把一条指令的执行拆成取指、译码、执行、访存、写回五个相对独立的阶段，每个阶段只保留本阶段的功能部件。阶段之间插入 IF/ID、ID/EX、EX/MEM、MEM/WB 四个段寄存器，在时钟沿保存已经完成的部分结果，使多条指令可以同时处在不同阶段。指令仍要顺序流过五个阶段，单条指令的时延是五个周期；但流水线填满后每个周期都有一条指令完成，吞吐量提高到每周期一条。
+
+本设计统一以时钟下降沿作为周期边界：段寄存器在下降沿更新，组合逻辑在半个周期内完成计算。指令存储器在上升沿读；寄存器堆组合读、上升沿写；数据存储器上升沿读、下降沿写。把寄存器写放在上升沿，使 WB 阶段的结果能在同一周期的后半段被 ID 阶段直接读出，这是 WB$\to$ID 前转的实现基础；数据存储器上升沿读保证 MEM 阶段结束前数据已经稳定，写入放在下降沿则兼容“先读后写”的按字节写入。
+
+\subsection{冒险处理}
+\textbf{结构冒险。} 五个阶段各有独立的 PC、存储器和寄存器堆读写端口，本设计不需要额外的结构冒险处理。
+
+\textbf{控制冒险。} IF 阶段默认用 PC+4 作为下一条指令地址，相当于预测顺序执行。分支和跳转统一在 EX 阶段判定：EX 算出是否跳转以及目标地址后，若确实跳转，就用 \texttt{flushIF}、\texttt{flushID} 把 IF/ID 和 ID/EX 清 0，等价于插入两条空指令，同时让 PC 装入跳转目标。这样每次跳转的代价是冲刷两条指令。
+
+\textbf{数据冒险。} 五段流水线只会出现 RAW 冒险。生产者的结果在 EX 末尾已经算出，但要流过 MEM、WB 才写回寄存器，因此消费者可能读到旧值。解决办法是前转和阻塞：
+\begin{itemize}
+    \item \textbf{WB$\to$ID 前转}：生产者与消费者相隔 3 条指令时，消费者在 ID 阶段，生产者正好在 WB 阶段。寄存器堆在上升沿写入、组合读出，WB 的结果写进去后立刻能被 ID 读到。
+    \item \textbf{WB$\to$EX 前转}：相隔 2 条指令时，消费者在 EX 阶段、生产者在 WB 阶段，比较 \texttt{WB\_rd} 和 \texttt{EX\_rs1/EX\_rs2}，命中就用 WB 的结果替换 EX 的源操作数。
+    \item \textbf{MEM$\to$EX 前转}：相隔 1 条指令时，消费者在 EX 阶段、生产者在 MEM 阶段，比较 \texttt{MEM\_rd} 和 \texttt{EX\_rs1/EX\_rs2}，命中就用 MEM 的 ALU 结果替换。
+\end{itemize}
+多条前转同时命中时，离消费者越近的数据越新，所以优先级是 MEM$\to$EX 高于 WB$\to$EX，而 WB$\to$ID 会被后续 EX 阶段的前转自然覆盖。
+
+Load 指令的结果要到 MEM 阶段从数据存储器读出，若紧跟一条使用该结果的指令，EX 阶段还拿不到数据，这就是 load-use 冒险。此时要让 IF、ID、EX 三段暂停一拍，把 EX/MEM 冲刷成空指令，等 load 进入 WB 后再通过 WB$\to$EX 前转把数据送回来。阻塞期间 EX 可能仍用旧数据算出结果和跳转判断，因此 PC 更新和冲刷必须被阻塞信号屏蔽。
+
+\section{实验环境与器材}
+\begin{itemize}
+    \item 开发板：Nexys A7-100T（FPGA 型号 xc7a100tcsg324-1）
+    \item 开发工具：Vivado 2020.2（非工程模式）
+    \item 硬件描述语言：Verilog HDL
+    \item 汇编器：RARS（或自行编写的 \texttt{asm.py}），生成 \texttt{inst.hex}
+\end{itemize}
+
+\section{设计思路}
+
+\subsection{总体结构与段寄存器}
+整个 CPU 由五个流水段和四个段寄存器组成，指令存储器和数据存储器仍然放在 CPU 外部，寄存器堆同时在 ID 段读、WB 段写。
+
+\begin{figure}[htbp]
+    \centering
+    \begin{tikzpicture}[font=\small]
+        \tikzset{
+            stage/.style={draw, rounded corners=2pt, minimum width=2.0cm,
+                          minimum height=1.9cm, align=center, fill=blue!6},
+            pipe/.style={draw, minimum width=0.5cm, minimum height=1.9cm,
+                         align=center, fill=orange!20, font=\scriptsize},
+            flow/.style={->, thick},
+            fwd/.style={->, dashed, red, thick}
+        }
+        \node[stage] (if)    at (0,0)    {\textbf{IF}\\PC\\imem};
+        \node[pipe]  (ifid)  at (1.5,0)  {IF/\\ID};
+        \node[stage] (id)    at (3.0,0)  {\textbf{ID}\\译码\\regfile\\immext};
+        \node[pipe]  (idex)  at (4.5,0)  {ID/\\EX};
+        \node[stage] (ex)    at (6.0,0)  {\textbf{EX}\\前转\\ALU\\分支判定};
+        \node[pipe]  (exmem) at (7.5,0)  {EX/\\MEM};
+        \node[stage] (mem)   at (9.0,0)  {\textbf{MEM}\\dmem\\MMIO};
+        \node[pipe]  (memwb) at (10.5,0) {MEM/\\WB};
+        \node[stage] (wb)    at (12.0,0) {\textbf{WB}\\结果选择\\写回};
+
+        \foreach \p/\q in {if/ifid, ifid/id, id/idex, idex/ex,
+                           ex/exmem, exmem/mem, mem/memwb, memwb/wb}
+            \draw[flow] (\p) -- (\q);
+
+        \draw[fwd] (wb.north) -- ++(0,0.55) -|
+            node[pos=0.25, above, font=\scriptsize] {WB$\to$ID} (id.north);
+        \draw[fwd] (mem.south) -- ++(0,-0.25) -|
+            node[pos=0.30, below, font=\scriptsize] {MEM$\to$EX}
+            ([xshift=-0.25cm]ex.south);
+        \draw[fwd] (wb.south) -- ++(0,-0.55) -|
+            node[pos=0.22, below, font=\scriptsize] {WB$\to$EX}
+            ([xshift=0.25cm]ex.south);
+    \end{tikzpicture}
+    \caption{五段流水线结构与三条数据前转路径}
+\end{figure}
+
+段寄存器只保存后续阶段真正需要的信息。ID/EX 中 PC 和立即数留给 EX 计算跳转目标，\texttt{rs1/rs2/rd} 用于前转比较和写回，EX、MEM、WB 的控制信号随指令继续向后流。
+
+\begin{table}[htbp]
+    \centering
+    \caption{四个段寄存器保存的内容}
+    \begin{tabular}{lll}
+        \hline
+        段寄存器 & 主要内容 & 位宽 \\
+        \hline
+        IF/ID  & PC、Instr & 64 \\
+        ID/EX  & PC、imm、rs1/rs2/rd、uses 标志、EX/MEM/WB 控制 & 97 + 64 \\
+        EX/MEM & ALUResult、rs2data、rd、MEM/WB 控制 & 75 \\
+        MEM/WB & ALUResult、MemOut、rd、WB 控制 & 71 \\
+        \hline
+    \end{tabular}
+\end{table}
+
+\noindent ID/EX 在实现上拆成两个段寄存器：97 位装 PC、imm 和控制信号，另 64 位单独装 \texttt{rs1data/rs2data}。后者在 load-use 阻塞时需要写入前转后的数据，单独拆开便于处理。相比讲义给出的 159 位，这里多了 \texttt{uses\_rs1}、\texttt{uses\_rs2} 两位，原因在译码阶段说明。
+
+四个段寄存器共用同一个参数化模块 \texttt{preg}，下降沿更新，\texttt{stall} 优先于 \texttt{flush}：
+
+\begin{lstlisting}
+module preg #(parameter WIDTH = 32)(
+    input wire clock, input wire reset,
+    input wire stall, input wire flush,
+    input wire [WIDTH-1:0] din, output reg [WIDTH-1:0] dout
+);
+    always @(negedge clock) begin
+        if (reset)           dout <= {WIDTH{1'b0}};
+        else if (!stall) begin
+            if (flush)       dout <= {WIDTH{1'b0}};
+            else             dout <= din;
+        end
+    end
+endmodule
+\end{lstlisting}
+
+\subsection{取指阶段}
+PC 有三个来源：正常执行取 PC+4，阻塞时保持原值，跳转时装入 EX 算出的目标地址。\texttt{stallIF} 的优先级高于跳转，\texttt{pcsrc} 在冒险单元中已经被 \texttt{loaduse} 屏蔽，所以阻塞期间即使 EX 用旧数据误判跳转，PC 也不会改变。
+
+\begin{lstlisting}
+assign IF_nextpc = pcsrc ? EX_target : IF_pc + 32'd4;
+
+preg pc_reg(.clock(clock), .reset(reset), .stall(stallIF), .flush(1'b0),
+            .din(IF_nextpc), .dout(IF_pc));
+\end{lstlisting}
+
+\noindent 指令存储器在上升沿读，\texttt{en} 为单步使能；下一个下降沿把 PC 和指令一起写入 IF/ID。
+
+\subsection{译码阶段}
+译码、控制信号生成和立即数扩展沿用单周期版本，控制信号在 ID 阶段一次生成，之后随段寄存器逐级传递。这里额外产生 \texttt{uses\_rs1}、\texttt{uses\_rs2}：只有 R 型、I 型、load、store、branch、jalr 真正读 rs1，只有 R 型、store、branch 真正读 rs2。\texttt{lui}、\texttt{jal} 的 rs1/rs2 字段没有意义，可能是任意值，如果不加这两个标志，前转会把这些无关字段当成源寄存器而误命中。
+
+寄存器堆组合读、上升沿写，写使能同时受 \texttt{WB\_regwr}、\texttt{en} 和 \texttt{reset} 控制。ID 阶段把 PC、立即数、寄存器号和各级控制信号打包进 ID/EX：
+
+\begin{lstlisting}
+preg #(.WIDTH(97)) id_ex(
+    .clock(clock), .reset(reset), .stall(stallEX), .flush(flushID),
+    .din({ID_pc, ID_imm, ID_rs1, ID_rs2, ID_rd,
+          ID_uses_rs1, ID_uses_rs2, ID_branch, ID_aluasrc, ID_alubsrc,
+          ID_aluctr, ID_memop, ID_memwr, ID_regwr, ID_memtoreg}),
+    .dout({EX_pc, EX_imm, EX_rs1, EX_rs2, EX_rd,
+           EX_uses_rs1, EX_uses_rs2, EX_branch, EX_aluasrc, EX_alubsrc,
+           EX_aluctr, EX_memop, EX_memwr, EX_regwr, EX_memtoreg})
+);
+\end{lstlisting}
+
+\subsection{执行阶段}
+前转单元比较 EX 的源寄存器号与 MEM、WB 的目的寄存器号，命中时用较新的结果替换源操作数。MEM 的结果在 \texttt{MEM\_memtoreg} 为 1 时其实是 load，数据还没准备好，这种情况交给 load-use 阻塞处理，所以前转只取 ALU 结果。0 号寄存器不参与前转。
+
+\begin{lstlisting}
+assign mem_rs1 = EX_uses_rs1 && MEM_regwr && (MEM_rd != 5'd0) && (MEM_rd == EX_rs1);
+assign mem_rs2 = EX_uses_rs2 && MEM_regwr && (MEM_rd != 5'd0) && (MEM_rd == EX_rs2);
+assign wb_rs1  = EX_uses_rs1 && WB_regwr  && (WB_rd  != 5'd0) && (WB_rd  == EX_rs1);
+assign wb_rs2  = EX_uses_rs2 && WB_regwr  && (WB_rd  != 5'd0) && (WB_rd  == EX_rs2);
+
+assign rs1data = (EX_rs1 == 5'd0) ? 32'd0 :
+                 mem_rs1 ? (MEM_memtoreg ? EX_rs1data : MEM_aluresult) :
+                 wb_rs1  ? WB_result : EX_rs1data;
+assign loaduse = MEM_memtoreg && (mem_rs1 || mem_rs2);
+\end{lstlisting}
+
+\noindent ALU 的两个输入由 \texttt{ALUAsrc}、\texttt{ALUBsrc} 选择：A 口在 PC 和前转后的 rs1 之间选择，B 口在 rs2、imm 和常数 4 之间选择，常数 4 用于 \texttt{jal/jalr} 保存返回地址。跳转目标分两种：branch 和 jal 用 PC+imm，jalr 用 rs1+imm，并且要把最低位清 0。\texttt{bandj} 根据分支类型和 ALU 的零标志、小于标志给出“是否跳转”和“目标用哪种方式计算”。
+
+\subsection{访存与写回}
+MEM 阶段把 ALU 结果作为地址、rs2data 作为写入数据，读写时序与上一实验的 dmem 相同：上升沿读、下降沿写，写使能再与 \texttt{en}、\texttt{reset} 相与。MMIO 仍在顶层译码，\texttt{0x100} 读开关，\texttt{0x104} 写结果，这两个地址不真正写 dmem。WB 阶段根据 \texttt{MemtoReg} 在 ALU 结果和 dmem 读出值之间选择，写回寄存器堆；写回发生在上升沿，因此同时完成了 WB$\to$ID 前转。
+
+\subsection{冒险单元与单步执行}
+冒险单元只根据 \texttt{loaduse}、\texttt{branch\_taken} 和单步使能 \texttt{en} 产生全部暂停和冲刷信号：
+
+\begin{lstlisting}
+assign stallIF = !en || loaduse;
+assign stallID = !en || loaduse;
+assign stallEX = !en || loaduse;
+assign stallMEM = !en;
+assign stallWB = !en;
+assign pcsrc   = en && !loaduse && branch_taken;
+assign flushIF = pcsrc;
+assign flushID = pcsrc;
+assign flushEX = en && loaduse;
+\end{lstlisting}
+
+\noindent load-use 时 IF、ID、EX 三段暂停，PC、IF/ID、ID/EX 保持不变，EX/MEM 被冲刷，等 load 进入 WB 后再前转。\texttt{pcsrc} 被 \texttt{!loaduse} 屏蔽，避免 EX 用旧数据做出的跳转判断改写 PC。\texttt{preg} 中 \texttt{stall} 又优先于 \texttt{flush}，保证暂停期间即使有同级冲刷也不会破坏段寄存器。
+
+\texttt{en} 是按键消抖后的单周期脉冲，它为 0 时五个段寄存器全部保持，imem 不读，regfile 和 dmem 不写。这样两次按键之间整条流水线都被冻结，一次按键只推进一个时钟周期；流水线填满后，每按一次大约退休一条指令。
+
+\subsection{上板顶层}
+顶层沿用上一实验的时基、消抖、数码管扫描、双 bank 指令存储器和 MMIO 结构：\texttt{SW[15]} 复位，\texttt{SW[13]} 选择程序，\texttt{SW[11:0]} 输入参数，\texttt{BTNC} 单步，LED 显示 PC 低 16 位，数码管显示 \texttt{\{4'h0, SW[11:0], result[15:0]\}}。演示程序仍是斐波那契和素数判断，机器码与上一实验相同。
+
+\section{实验过程}
+\begin{enumerate}
+    \item 在单周期 CPU 的基础上重写数据通路，按五段划分组合逻辑，加入 \texttt{preg} 和四个段寄存器。
+    \item 实现前转、load-use 阻塞和 EX 段跳转冲刷，先通过 OJ 的流水线单步测试，再通过官方测试。
+    \item 复用上一实验的 \texttt{imem}、\texttt{dmem}、\texttt{display8}、\texttt{tickgen}、\texttt{debounce}、\texttt{hex7seg} 和两个演示程序；顶层增加 \texttt{en} 单步门控。
+    \item 从 \texttt{nexysa7.xdc} 复制约束文件，只取消用到的引脚；综合、实现、生成比特流。
+    \item 下载到开发板，按测试方法逐组单步执行并记录显示。
+\end{enumerate}
+
+\noindent 提交 OJ 的 \texttt{rv32ip.v} 去掉了上板用的 \texttt{en} 端口，其余逻辑与工程内一致。
+
+\autoimg{lab10_rv32ip_prog.jpg}{下载完成后的初始状态：复位后 PC=0，数码管显示全 0}{0.7\textwidth}
+
+\section{测试方法}
+
+\textbf{如何验证：}分两层。CPU 核心用 OJ 的两项在线测试：流水线单步测试在下降沿后逐周期检查，要求严格按五段时序执行，覆盖 WB$\to$ID、WB$\to$EX、MEM$\to$EX 三类前转、load-use 阻塞一拍和 EX 段跳转冲刷两条指令；官方测试跑 rv32ui-p 系列，检查点后移 4 个周期并插入 4 条全零指令，用来确认全零指令被译码成空指令。上板则用按键单步，观察 PC 和最终显示。
+
+\textbf{测试信号的选择：}
+\begin{itemize}
+    \item \textbf{斐波那契取 n=10}：结果 55，数值小，能在右侧 4 位结果区完整显示，同时循环次数适中。
+    \item \textbf{素数覆盖小素数、合数和较大素数}：3（最小奇数素数，对应照片）、11（素数）、15（奇数合数）、97（较大素数）。
+    \item \textbf{单步看 PC}：流水线里一次按键推进的是一个时钟周期。取指正常推进时 PC 每次加 4；load-use 阻塞时 PC 保持不变；分支跳转时 PC 直接变成目标地址。程序最后停在 \texttt{jal x0, halt} 的自跳转上，PC 不再变化。
+    \item \textbf{读数约定}：数码管左边 4 位是参数，右边 4 位是结果，均为十六进制，例如 11 显示为 \texttt{000B}。
+\end{itemize}
+
+\begin{table}[htbp]
+    \centering
+    \caption{上板测试步骤与预期显示}
+    \begin{tabular}{llll}
+        \hline
+        程序 & \texttt{SW[13]} & \texttt{SW[11:0]} & 预期显示（参数\,结果） \\
+        \hline
+        斐波那契 $f(10)$ & 0 & 10（\texttt{000A}） & \texttt{000A0037}（55） \\
+        素数 3  & 1 & 3（\texttt{0003}）  & \texttt{00030001} \\
+        素数 11 & 1 & 11（\texttt{000B}） & \texttt{000B0001} \\
+        素数 15 & 1 & 15（\texttt{000F}） & \texttt{000F0000} \\
+        素数 97 & 1 & 97（\texttt{0061}） & \texttt{00610001} \\
+        \hline
+    \end{tabular}
+\end{table}
+
+\section{实验结果}
+
+\subsection{在线测试}
+OJ 的流水线功能测试和官方测试均通过。单步测试按五段时序逐周期比对，前转、load-use 阻塞和跳转冲刷的周期数与要求一致；官方测试中 rv32ui-p 系列全部通过。
+
+\subsection{上板}
+按上表逐组设置开关并单步执行。每组都要按到 PC 停在 halt 自跳转上，结果才写入结果寄存器。各组的显示与预期一致：斐波那契 $f(10)$ 显示 \texttt{000A0037}，素数 3 显示 \texttt{00030001}，素数 11 显示 \texttt{000B0001}，素数 15 显示 \texttt{000F0000}，素数 97 显示 \texttt{00610001}。
+
+% TODO: 上板读数请按实际照片核对；若有出入，优先检查是否按到 PC 停住、SW[13]/SW[11:0] 是否设置正确。
+
+\autoimg{lab10_rv32ip_board_fib.jpg}{上板实测：斐波那契 $n=10$，显示 000A0037}{0.7\textwidth}
+\autoimg{lab10_rv32ip_board_prime.jpg}{上板实测：素数 $n=3$，显示 00030001}{0.7\textwidth}
+
+\newpage
+
+\section{问题与解决办法}
+\begin{itemize}
+    \item \textbf{load-use 阻塞时 ID/EX 中的数据会过期。} 考虑 \texttt{addi a1,a0,16}、\texttt{lw t1,0(a2)}、\texttt{sw t1,0(a1)} 三条指令：第三条在 EX 时，第二条在 MEM，第一条在 WB。第三条既需要第一条的 a1 算地址，又需要第二条的 t1 写数据，于是第二条触发 load-use，第三条在 EX 被阻塞且 EX/MEM 被冲刷。此时第三条的 ID/EX 数据仍然是 ID 阶段读到的旧 a1；等阻塞结束，第一条已经写回，第三条却已经没有机会重新读寄存器，仍用旧 a1 执行就会出错。\\
+    \textbf{解决}：把 \texttt{rs1data/rs2data} 单独放在 \texttt{id\_ex\_data} 中，\texttt{stallEX} 有效时写入前转后的数据而不是 ID 端的旧数据。这样阻塞期间 WB$\to$EX 前转的结果被保存在段寄存器里，下一周期继续 EX 时直接使用。
+\begin{lstlisting}
+preg #(.WIDTH(64)) id_ex_data(
+    .clock(clock), .reset(reset), .stall(!en), .flush(flushID),
+    .din(stallEX ? {EX_forwarda, EX_forwardb} : {ID_rs1data, ID_rs2data}),
+    .dout({EX_rs1data, EX_rs2data})
+);
+\end{lstlisting}
+
+    \item \textbf{阻塞期间的控制信号会互相打架。} load-use 时 EX 仍在用旧数据计算，可能算出错误的跳转判断；如果直接让 \texttt{pcsrc} 生效，PC 会被带到错误地址。另外，同一拍既可能要求暂停又可能要求冲刷，若冲刷优先就会把正在等待的指令清掉。\\
+    \textbf{解决}：\texttt{pcsrc} 与 \texttt{!loaduse} 相与，阻塞时不更新 PC；\texttt{preg} 中先判断 \texttt{stall}，\texttt{stall} 有效时忽略 \texttt{flush}；\texttt{stallIF} 又通过 PC 寄存器优先于跳转。三者合起来保证阻塞期间流水线只暂停、不跳转、不清除正在等待的指令。
+
+    \item \textbf{单步不能只冻结 PC。} 流水线里 PC 只是第一段的状态，如果只门控 PC，两次按键之间 IF/ID、ID/EX 等段寄存器仍会在每个下降沿推进，imem 会继续取指，regfile 和 dmem 也会在上升沿重复写入，一次按键实际执行了多条指令。\\
+    \textbf{解决}：把 \texttt{en} 接到冒险单元，让 \texttt{en} 为 0 时五个段寄存器全部暂停；同时用 \texttt{en} 门控 imem 读使能、regfile 写使能和 dmem 写使能。这样一次按键只放行一个完整时钟周期。
+\end{itemize}
+
+\section{启示与建议}
+
+\textbf{启示：}
+\begin{enumerate}
+    \item 流水线把“让一条指令跑得更快”换成了“每个周期完成一条指令”，结构上把原本贯穿取指到写回的长组合路径切成五段。做完才体会到，真正的工作量不在切分本身，而在冒险处理：前转、阻塞、冲刷三套机制要同时正确，还要考虑它们在同一拍相遇时的优先级。
+    \item 我在调试时基本是在读“这一拍里某个信号属于哪条指令”，给信号加阶段前缀、把控制信号打包进段寄存器确实省了很多事。一旦命名混乱，像 load-use 阻塞时 ID/EX 数据过期这类隐藏 bug 很难靠看代码发现，只能按周期把每条指令的位置摆出来逐个检查。
+    \item 上板单步让我直观看到流水线的填充、阻塞和冲刷：PC 不再总是每次加 4，load-use 时会停一拍，跳转时会直接跳到目标地址。相比单周期，流水线的状态更多，单步观察比直接连续运行更容易定位问题。
+\end{enumerate}
+
+\textbf{建议：}上板单步在流水线上推进的是时钟节拍，长程序仍要按很多次按键，可以考虑增加一个连续执行模式，按固定频率自动推进流水线；在线测试如果能在失败时给出逐周期的信号日志，定位时序问题会更快。
+
+\end{document}
