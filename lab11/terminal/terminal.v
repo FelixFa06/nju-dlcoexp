@@ -1,7 +1,7 @@
 module terminal(
     input             clk,
     input             rst,        // 高有效
-    input      [7:0]  key_count,
+    input             key_press,  // 与 ascii_key 对齐的按键脉冲
     input      [7:0]  ascii_key,
     input      [9:0]  h_addr,
     input      [9:0]  v_addr,
@@ -22,8 +22,7 @@ module terminal(
     reg        we;
     reg [11:0] waddr;
     reg [7:0]  wdata;
-    reg [7:0]  kc1, kc2, kc3;
-    wire       key_valid = (kc2 != kc3) && (ascii_key != 8'd0);
+    wire       key_valid = key_press && (ascii_key != 8'd0);
 
     // 逻辑行 r 的物理起始地址（环形显存，32 行取模）
     function [11:0] line_addr;
@@ -48,7 +47,6 @@ module terminal(
                 .raddr(raddr), .rdata(ch));
 
     always @(posedge clk) begin
-        {kc3, kc2, kc1} <= {kc2, kc1, key_count};
         we <= 1'b0;
         if (rst) begin
             state <= CLR;

@@ -142,10 +142,17 @@ module tb_top;
         #2000;
         expect_cell(1, 3, 8'h00); expect_pos(1, 3);
 
-        $display("typematic repeat (two makes)");
-        tap(8'h22); tap(8'h22);
+        $display("hold key: two makes without break");
+        send(8'h22); send(8'h22);
+        send(8'hF0); send(8'h22);
         #2000;
         expect_cell(1, 3, "x"); expect_cell(1, 4, "x"); expect_pos(1, 5);
+
+        $display("arrow key must not type a character");
+        send(8'hE0); send(8'h75);
+        send(8'hE0); send(8'hF0); send(8'h75);
+        #2000;
+        expect_cell(1, 5, 8'h00); expect_pos(1, 5);
 
         $display("caps lock");
         tap(8'h58);

@@ -17,8 +17,9 @@ module top(
         .clk(CLK100MHZ), .rst(1'b0), .en(1'b1), .tick(tick_25mhz)
     );
 
-    // 键盘控制器（复用 lab06）
-    wire [7:0] key_count, cur_key, ascii_key;
+    // 键盘控制器（复用 lab06，增加与 ascii_key 对齐的 key_press）
+    wire [7:0] cur_key, ascii_key;
+    wire       key_press;
     keyboard u_keyboard (
         .clk(CLK100MHZ),
         .clrn(CPU_RESETN),
@@ -28,9 +29,10 @@ module top(
         .ctrl(LED[1]),
         .l_alt(LED[2]),
         .caps(LED[3]),
-        .key_count(key_count),
+        .key_count(),
         .cur_key(cur_key),
-        .ascii_key(ascii_key)
+        .ascii_key(ascii_key),
+        .key_press(key_press)
     );
 
     // 字符终端：显存 + 字模 + 编辑控制
@@ -39,7 +41,7 @@ module top(
     terminal u_terminal (
         .clk(CLK100MHZ),
         .rst(~CPU_RESETN),
-        .key_count(key_count),
+        .key_press(key_press),
         .ascii_key(ascii_key),
         .h_addr(h_addr),
         .v_addr(v_addr),

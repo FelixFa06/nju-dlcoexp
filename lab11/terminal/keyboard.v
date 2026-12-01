@@ -9,14 +9,19 @@ module keyboard(
     output reg caps,
 	output reg [7:0] key_count,
 	output reg [7:0] cur_key,
-	output [7:0] ascii_key
+	output [7:0] ascii_key,
+    output wire key_press
 );
 
 // add your definitions here
-localparam IDLE = 3'b001,
-           PRESS = 3'b010,
-           BREAK = 3'b100;
-reg [2:0] state = IDLE;
+localparam IDLE = 4'b0001,
+           PRESS = 4'b0010,
+           BREAK = 4'b0100,
+           EXT   = 4'b1000;
+reg [3:0] state = IDLE;
+reg press_src;
+reg [1:0] press_pipe;
+assign key_press = press_pipe[1];  // ascii_key 的两级寄存延迟
 wire ready;
 wire overflow;
 reg nextdata_n;
@@ -31,6 +36,7 @@ ps2_keyboard mykey(clk, clrn, ps2_clk, ps2_data, keydata, ready, nextdata_n, ove
 
 // add your code here
 always @(posedge clk) begin
+    press_src <= 1'b0;
     if (!clrn) begin
         state <= IDLE;
         nextdata_n <= 1'b1;
@@ -51,6 +57,7 @@ always @(posedge clk) begin
             IDLE: begin
                 case (keydata)
                     8'hf0: begin cur_key <= 8'd0; state <= BREAK; end
+                    8'he0: begin cur_key <= 8'd0; state <= EXT; end
                     8'h12: begin cur_key <= 8'd0; l_shift <= 1'b1; end
                     8'h14: begin cur_key <= 8'd0; ctrl <= 1'b1; end
                     8'h11: begin cur_key <= 8'd0; l_alt <= 1'b1; end
@@ -58,19 +65,29 @@ always @(posedge clk) begin
                     default: begin
                         cur_key <= keydata;
                         key_count <= key_count + 1;
+                        press_src <= 1'b1;
                         state <= PRESS;
                     end
                 endcase
             end
             PRESS: begin
-                if (keydata != 8'hf0) begin
-                    cur_key <= keydata;
-                    state <= PRESS;
-                end
-                else begin
+                if (keydata == 8'hf0) begin
                     cur_key <= 8'd0;
                     state <= BREAK;
                 end
+                else if (keydata == 8'he0) begin
+                    cur_key <= 8'd0;
+                    state <= EXT;
+                end
+                else begin
+                    cur_key <= keydata;
+                    press_src <= 1'b1;   // 连发 make
+                    state <= PRESS;
+                end
+            end
+            EXT: begin
+                cur_key <= 8'd0;
+                state <= (keydata == 8'hf0) ? BREAK : IDLE;   // 扩展键整个吞掉
             end
             BREAK: begin
                 case (keydata)
@@ -84,6 +101,10 @@ always @(posedge clk) begin
         endcase
     end
 end
+
+always @(posedge clk)
+    if (!clrn) press_pipe <= 2'b00;
+    else press_pipe <= {press_pipe[0], press_src};
 
 endmodule
 
