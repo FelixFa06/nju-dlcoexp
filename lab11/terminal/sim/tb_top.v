@@ -174,11 +174,14 @@ module tb_top;
         #2000;
         expect_cell(1, 69, "x"); expect_cell(2, 0, 8'h00); expect_pos(2, 0);
 
-        $display("backspace across wrapped line to a full line");
-        tap(8'h66);                              // 回上一行行尾（col=70）
+        $display("delete first char of wrapped line, then one backspace crosses");
+        tap(8'h1C);                              // 续行第一个字符 'a'
         #2000;
-        expect_pos(1, 70);
-        tap(8'h66);                              // 删掉行尾最后一个字符
+        expect_cell(2, 0, "a"); expect_pos(2, 1);
+        tap(8'h66);                              // 删除续行第一个字符
+        #2000;
+        expect_cell(2, 0, 8'h00); expect_pos(2, 0);
+        tap(8'h66);                              // 一次退格直接删掉上一行行尾
         #2000;
         expect_cell(1, 69, 8'h00); expect_pos(1, 69);
 
