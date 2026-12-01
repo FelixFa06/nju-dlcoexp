@@ -102,6 +102,24 @@ module tb_top;
         end
     endtask
 
+    task expect_color(input [9:0] h, input [9:0] v, input [11:0] c);
+        begin
+            force dut.h_addr = h;
+            force dut.v_addr = v;
+            force dut.u_vga.valid = 1'b1;
+            #10;
+            if ({VGA_R, VGA_G, VGA_B} !== c) begin
+                errors = errors + 1;
+                $display("  FAIL pixel(%0d,%0d) = %03h, expect %03h",
+                         h, v, {VGA_R, VGA_G, VGA_B}, c);
+            end
+            else $display("  pass pixel(%0d,%0d) = %03h", h, v, c);
+            release dut.h_addr;
+            release dut.v_addr;
+            release dut.u_vga.valid;
+        end
+    endtask
+
     integer i;
     initial begin
         clrn = 1'b0; #200;
@@ -110,14 +128,18 @@ module tb_top;
         #100;
 
         $display("reset/prompt");
-        expect_cell(0, 0, ">");
+        expect_cell(0, 0, "$");
         expect_cell(0, 1, 8'h00);
         expect_pos(0, 1);
 
         $display("prompt cannot be deleted");
         tap(8'h66);
         #2000;
-        expect_cell(0, 0, ">"); expect_pos(0, 1);
+        expect_cell(0, 0, "$"); expect_pos(0, 1);
+
+        $display("prompt is green");
+        expect_color(10'd1, 10'd3, 12'h0F0);   // '$' 第 3 行 bit1 亮
+        expect_color(10'd0, 10'd3, 12'h000);   // bit0 不亮
 
         $display("type Hello (shift+h)");
         press(8'h12);
@@ -136,10 +158,10 @@ module tb_top;
         $display("enter and type 123");
         tap(8'h5A);
         #2000;
-        expect_cell(1, 0, ">"); expect_pos(1, 1);
+        expect_cell(1, 0, "$"); expect_pos(1, 1);
         tap(8'h66);                              // 提示符不可删
         #2000;
-        expect_cell(1, 0, ">"); expect_pos(1, 1);
+        expect_cell(1, 0, "$"); expect_pos(1, 1);
         tap(8'h16); tap(8'h1E); tap(8'h26);
         #2000;
         expect_cell(1, 1, "1"); expect_cell(1, 2, "2"); expect_cell(1, 3, "3");
@@ -187,7 +209,7 @@ module tb_top;
 
         tap(8'h5A);                              // 回车，新行带提示符
         #2000;
-        expect_cell(2, 0, ">"); expect_pos(2, 1);
+        expect_cell(2, 0, "$"); expect_pos(2, 1);
 
         $display("scroll at bottom line");
         for (i = 0; i < 27; i = i + 1) tap(8'h5A);
@@ -203,9 +225,9 @@ module tb_top;
             errors = errors + 1;
             $display("  FAIL base = %0d, expect 1", base);
         end
-        expect_cell(29, 0, ">");                    // 新的底行有提示符
-        expect_cell(0, 0, ">");                     // 旧第 1 行滚到第 0 行
-        expect_cell(1, 0, ">");                     // 旧第 2 行滚到第 1 行
+        expect_cell(29, 0, "$");                    // 新的底行有提示符
+        expect_cell(0, 0, "$");                     // 旧第 1 行滚到第 0 行
+        expect_cell(1, 0, "$");                     // 旧第 2 行滚到第 1 行
         expect_pos(29, 1);
 
         $display("prompt line stops backspace at column 1");
@@ -218,7 +240,7 @@ module tb_top;
         expect_pos(29, 1);
         tap(8'h66); tap(8'h66);                     // 提示符不可删
         #2000;
-        expect_cell(29, 0, ">"); expect_pos(29, 1);
+        expect_cell(29, 0, "$"); expect_pos(29, 1);
 
         if (errors == 0) $display("ALL PASS");
         else             $display("%0d ERROR(S)", errors);

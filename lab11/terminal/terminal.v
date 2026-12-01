@@ -61,7 +61,7 @@ module terminal(
                 we <= 1'b1;
                 if (cnt == 12'd2240) begin
                     waddr <= 12'd0;
-                    wdata <= ">";
+                    wdata <= "$";
                     pline[0] <= 1'b1;
                     col   <= 7'd1;
                     state <= IDLE;
@@ -84,7 +84,7 @@ module terminal(
                         else begin
                             we    <= 1'b1;
                             waddr <= line_addr(row + 5'd1);
-                            wdata <= ">";
+                            wdata <= "$";
                             pline[(row + base + 5'd1) & 5'h1F] <= 1'b1;
                             row   <= row + 1'b1;
                             col   <= 7'd1;
@@ -142,7 +142,7 @@ module terminal(
                     if (prompt) begin
                         we    <= 1'b1;
                         waddr <= {7'd0, clr_row} * 12'd70;
-                        wdata <= ">";
+                        wdata <= "$";
                         col   <= 7'd1;
                     end
                     else col <= 7'd0;
@@ -168,6 +168,8 @@ module terminal(
         else if (tick_2hz) blink <= ~blink;
 
     wire cursor = blink & (cx == col) & (cy == row) & (py >= 4'd14);
-    assign vga_data = (cx < COLS) ? ((pix | cursor) ? 12'hFFF : 12'h000) : 12'h000;
+    wire prompt_cell = (cx == 7'd0) && pline[(cy + base) & 5'h1F];
+    wire [11:0] fg = prompt_cell ? 12'h0F0 : 12'hFFF;   // 提示符绿色
+    assign vga_data = (cx < COLS) ? (cursor ? 12'hFFF : (pix ? fg : 12'h000)) : 12'h000;
 
 endmodule
