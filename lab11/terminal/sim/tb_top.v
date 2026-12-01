@@ -114,6 +114,11 @@ module tb_top;
         expect_cell(0, 1, 8'h00);
         expect_pos(0, 1);
 
+        $display("prompt cannot be deleted");
+        tap(8'h66);
+        #2000;
+        expect_cell(0, 0, ">"); expect_pos(0, 1);
+
         $display("type Hello (shift+h)");
         press(8'h12);
         tap(8'h33);
@@ -130,6 +135,9 @@ module tb_top;
 
         $display("enter and type 123");
         tap(8'h5A);
+        #2000;
+        expect_cell(1, 0, ">"); expect_pos(1, 1);
+        tap(8'h66);                              // 提示符不可删
         #2000;
         expect_cell(1, 0, ">"); expect_pos(1, 1);
         tap(8'h16); tap(8'h1E); tap(8'h26);
@@ -165,9 +173,18 @@ module tb_top;
         for (i = 0; i < 64; i = i + 1) tap(8'h22);
         #2000;
         expect_cell(1, 69, "x"); expect_cell(2, 0, 8'h00); expect_pos(2, 0);
-        tap(8'h1C);
+
+        $display("backspace across wrapped line to a full line");
+        tap(8'h66);                              // 回上一行行尾（col=70）
         #2000;
-        expect_cell(2, 0, "a"); expect_pos(2, 1);
+        expect_pos(1, 70);
+        tap(8'h66);                              // 删掉行尾最后一个字符
+        #2000;
+        expect_cell(1, 69, 8'h00); expect_pos(1, 69);
+
+        tap(8'h5A);                              // 回车，新行带提示符
+        #2000;
+        expect_cell(2, 0, ">"); expect_pos(2, 1);
 
         $display("scroll at bottom line");
         for (i = 0; i < 27; i = i + 1) tap(8'h5A);
@@ -185,19 +202,20 @@ module tb_top;
         end
         expect_cell(29, 0, ">");                    // 新的底行有提示符
         expect_cell(0, 0, ">");                     // 旧第 1 行滚到第 0 行
-        expect_cell(1, 0, "a");
+        expect_cell(1, 0, ">");                     // 旧第 2 行滚到第 1 行
         expect_pos(29, 1);
 
-        $display("backspace across line start");
+        $display("prompt line stops backspace at column 1");
         tap(8'h22); tap(8'h22);
         #2000;
         expect_pos(29, 3);
-        tap(8'h66); tap(8'h66); tap(8'h66);         // 删 x x 提示符
+        tap(8'h66); tap(8'h66);
         #2000;
-        expect_pos(29, 0);
-        tap(8'h66);                                 // 删回车，回到上一行
+        expect_cell(29, 1, 8'h00); expect_cell(29, 2, 8'h00);
+        expect_pos(29, 1);
+        tap(8'h66); tap(8'h66);                     // 提示符不可删
         #2000;
-        expect_pos(28, 1);
+        expect_cell(29, 0, ">"); expect_pos(29, 1);
 
         if (errors == 0) $display("ALL PASS");
         else             $display("%0d ERROR(S)", errors);

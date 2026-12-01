@@ -22,6 +22,7 @@ module terminal(
     reg        we;
     reg [11:0] waddr;
     reg [7:0]  wdata;
+    reg [31:0] pline;              // 物理行行首是否为系统提示符
     wire       key_valid = key_press && (ascii_key != 8'd0);
 
     // 逻辑行 r 的物理起始地址（环形显存，32 行取模）
@@ -42,6 +43,7 @@ module terminal(
     wire [11:0] scan_addr = line_addr(row) + cnt[6:0];
     wire [11:0] raddr     = (state == SCAN) ? scan_addr : disp_addr;
     wire [7:0]  ch;
+    wire        cur_has_prompt = pline[(row + base) & 5'h1F];
 
     vram u_vram(.clk(clk), .we(we), .waddr(waddr), .wdata(wdata),
                 .raddr(raddr), .rdata(ch));
@@ -54,6 +56,7 @@ module terminal(
             col   <= 7'd0;
             row   <= 5'd0;
             base  <= 5'd0;
+            pline <= 32'd0;
         end
         else case (state)
             CLR: begin
@@ -61,6 +64,7 @@ module terminal(
                 if (cnt == 12'd2240) begin
                     waddr <= 12'd0;
                     wdata <= ">";
+                    pline[0] <= 1'b1;
                     col   <= 7'd1;
                     state <= IDLE;
                 end
@@ -83,37 +87,57 @@ module terminal(
                             we    <= 1'b1;
                             waddr <= line_addr(row + 5'd1);
                             wdata <= ">";
+                            pline[(row + base + 5'd1) & 5'h1F] <= 1'b1;
                             row   <= row + 1'b1;
                             col   <= 7'd1;
                         end
                     8'h08:                                        // 退格
-                        if (col > 7'd0) begin
+                        if (col > 7'd1) begin
                             we    <= 1'b1;
                             waddr <= line_addr(row) + col - 7'd1;
                             wdata <= 8'd0;
                             col   <= col - 1'b1;
                         end
-                        else if (row > 5'd0) begin
-                            row   <= row - 1'b1;
+                        else if (col == 7'd1 && !cur_has_prompt) begin
+                            we    <= 1'b1;                        // 续行第一个字符
+                            waddr <= line_addr(row);
+                            wdata <= 8'd0;
+                            col   <= 7'd0;
+                        end
+                        else if (col == 7'd0 && row > 5'd0) begin
+                            row   <= row - 1'b1;                  // 续行回到上一行
                             cnt   <= 12'd69;
                             state <= SCAN;
                         end
                     default:
                         if (ascii_key >= 8'h20 && ascii_key < 8'h7F) begin
-                            we    <= 1'b1;
-                            waddr <= line_addr(row) + col;
-                            wdata <= ascii_key;
-                            if (col == COLS - 1) begin
-                                col <= 7'd0;
-                                if (row == ROWS - 1) begin
-                                    clr_row <= (base + 5'd30) & 5'h1F;
-                                    cnt     <= 12'd0;
-                                    prompt  <= 1'b0;
-                                    state   <= SCROLL;
-                                end
-                                else row <= row + 1'b1;
+                            if (col == COLS) begin             // 行尾之后的待换行位置
+                                we    <= 1'b1;
+                                waddr <= line_addr(row + 5'd1);
+                                wdata <= ascii_key;
+                                pline[(row + base + 5'd1) & 5'h1F] <= 1'b0;
+                                row   <= row + 1'b1;
+                                col   <= 7'd1;
                             end
-                            else col <= col + 1'b1;
+                            else begin
+                                we    <= 1'b1;
+                                waddr <= line_addr(row) + col;
+                                wdata <= ascii_key;
+                                if (col == COLS - 1) begin
+                                    col <= 7'd0;
+                                    if (row == ROWS - 1) begin
+                                        clr_row <= (base + 5'd30) & 5'h1F;
+                                        cnt     <= 12'd0;
+                                        prompt  <= 1'b0;
+                                        state   <= SCROLL;
+                                    end
+                                    else begin
+                                        row <= row + 1'b1;
+                                        pline[(row + base + 5'd1) & 5'h1F] <= 1'b0;
+                                    end
+                                end
+                                else col <= col + 1'b1;
+                            end
                         end
                 endcase
             end
@@ -132,6 +156,7 @@ module terminal(
                         col   <= 7'd1;
                     end
                     else col <= 7'd0;
+                    pline[clr_row] <= prompt;
                     base  <= base + 1'b1;
                     row   <= ROWS - 1;
                     state <= IDLE;
@@ -139,7 +164,7 @@ module terminal(
             end
             SCAN: begin                                       // 删回车：回到上一行最后一个非空字符后
                 if (ch != 8'd0) begin
-                    col   <= (cnt >= 12'd69) ? 7'd69 : cnt[6:0] + 7'd1;
+                    col   <= (cnt == 12'd69) ? 7'd70 : cnt[6:0] + 7'd1;
                     state <= IDLE;
                 end
                 else if (cnt == 12'd0) begin
@@ -162,7 +187,8 @@ module terminal(
         if (rst) blink <= 1'b1;
         else if (tick_2hz) blink <= ~blink;
 
-    wire cursor = blink & (cx == col) & (cy == row) & (py >= 4'd14);
+    wire [6:0] cur_col = (col == COLS) ? COLS - 1 : col;   // col=70 时停在最后一格
+    wire cursor = blink & (cx == cur_col) & (cy == row) & (py >= 4'd14);
     assign vga_data = (cx < COLS) ? ((pix | cursor) ? 12'hFFF : 12'h000) : 12'h000;
 
 endmodule
