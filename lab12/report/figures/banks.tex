@@ -1,0 +1,15 @@
+\begin{tikzpicture}[x=1cm,y=1cm,font=\small]
+\foreach \y/\lab in {1.27/{显存 A},0.34/{显存 B}}
+  \node[anchor=east,font=\small\bfseries] at (1.55,\y){\lab};
+\foreach \x/\y/\w/\bg/\txt in {
+ 1.65/.89/6.65/Light/{前台：VGA 扫描与分块读取},
+ 1.65/-.04/3.55/Warm/{后台：写入新分块},
+ 5.26/-.04/3.04/Warm/{按需重排水流},
+ 8.68/.89/4.1/Warm/{后台：下一轮更新},
+ 8.68/-.04/4.1/Light/{前台：显示新世界}}{
+ \fill[\bg,rounded corners=2pt] (\x,\y) rectangle ++(\w,.76);
+ \node at (\x+\w/2,\y+.38) {\txt};}
+\draw[Teal,thick,dashed] (8.49,-.22)--(8.49,1.91) node[above,font=\footnotesize]{垂直同步起点};
+\node[above,font=\footnotesize] at (4.45,1.91){第 $n$ 帧};
+\node[above,font=\footnotesize] at (10.85,1.91){第 $n+1$ 帧};
+\end{tikzpicture}

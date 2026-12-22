@@ -1,0 +1,34 @@
+% 下落、遮挡和跨边界三例
+\begin{tikzpicture}[x=1cm,y=1cm,font=\small]
+\def\cellsize{.64}
+\newcommand{\pairblock}[5]{%
+  \begin{scope}[shift={(#1,0)}]
+  \foreach \u/\v/\material in {0/1/#2,1/1/#3,0/0/#4,1/0/#5}{
+    \fill[\material,draw=white,line width=.9pt] (\u*\cellsize,\v*\cellsize) rectangle ++(\cellsize,\cellsize);}
+  \end{scope}}
+\pairblock{.1}{Sand}{Air}{Water}{Air}
+\pairblock{2.33}{Water}{Air}{Sand}{Air}
+\pairblock{4.65}{Sand}{Air}{Rock}{Air}
+\pairblock{6.88}{Air}{Air}{Rock}{Sand}
+\pairblock{9.20}{Sand}{Rock}{Rock}{Air}
+\pairblock{11.43}{Sand}{Rock}{Rock}{Air}
+\foreach \x/\t in {1.85/{沙水换位},6.40/{沿斜角滑落},10.95/{封角保持原位}}{
+ \draw[->,>=stealth,line width=1pt,Teal] (\x-.32,.64)--(\x+.32,.64);
+ \node at (\x,-.39){\t};}
+\foreach \x/\col/\name in {3.5/Sand/沙,5.1/Water/水,6.7/Rock/岩石,8.7/Air/空气}{
+ \fill[\col] (\x,1.87) rectangle ++(.30,.30);
+ \node[anchor=west,font=\footnotesize] at (\x+.35,2.02){\name};}
+\begin{scope}[shift={(.52,-2.62)},x=.57cm,y=.57cm]
+\foreach \xshift/\label in {0/{$t$},12/{$t+1$}}{
+ \begin{scope}[shift={(\xshift,0)}]
+ \fill[Air] (0,0) rectangle (8,3);
+ \fill[Sand] (3,1) rectangle (4,2);
+ \fill[Water] (4,1) rectangle (5,2);
+ \draw[step=1,white,thin] (0,0) grid (8,3);
+ \node at (4,-.58){\label};
+ \end{scope}}
+\foreach \x in {0,2,...,6}{\draw[Teal,thick] (\x,1) rectangle ++(2,2);}
+\foreach \x in {13,15,17}{\draw[Teal,thick] (\x,0) rectangle ++(2,2);}
+\draw[->,>=stealth,line width=1pt,Teal] (8.6,1.5)--node[above,font=\footnotesize]{错开一格}(11.4,1.5);
+\end{scope}
+\end{tikzpicture}

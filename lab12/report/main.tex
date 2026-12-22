@@ -1,0 +1,396 @@
+% !TeX program = xelatex
+% UTF-8。保留 figures/，在本目录执行两次 xelatex main.tex，或执行 tectonic main.tex。
+% 可直接上传整个 report 目录到支持 XeLaTeX 的在线平台。
+\documentclass[UTF8,11pt,a4paper,fontset=fandol,scheme=chinese]{ctexart}
+\usepackage[left=23mm,right=23mm,top=24mm,bottom=23mm,headheight=23pt,headsep=8mm,footskip=12mm]{geometry}
+\usepackage{amsmath,graphicx,booktabs,tabularx,xcolor,tikz,caption,fancyhdr}
+\usepackage[unicode,colorlinks=true,hypertexnames=false]{hyperref}
+\definecolor{Navy}{HTML}{132C43}
+\definecolor{Teal}{HTML}{006E69}
+\definecolor{Slate}{HTML}{426074}
+\definecolor{Line}{HTML}{A5BCC6}
+\definecolor{Mist}{HTML}{F2F6F8}
+\definecolor{Light}{HTML}{D7F0EA}
+\definecolor{Warm}{HTML}{FFF0D1}
+\definecolor{Water}{HTML}{3499CF}
+\definecolor{Rock}{HTML}{42586B}
+\definecolor{Sand}{HTML}{F3B852}
+\definecolor{Air}{HTML}{E1EAF0}
+\hypersetup{linkcolor=Teal,urlcolor=Teal,pdftitle={Genesis 创世纪：基于 RV32I 的 FPGA 像素沙盒},pdfauthor={法童}}
+\graphicspath{{figures/}}
+\newcommand{\studentname}{法童}
+\newcommand{\studentid}{251250046}
+\newcommand{\repo}{https://github.com/FelixFa06/Genesis}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\key}[1]{\textcolor{Teal}{\texttt{\bfseries #1}}}
+\newcommand{\topic}[1]{\par\medskip\noindent{\bfseries\color{Teal}#1}\par\nobreak\smallskip}
+\newcommand{\figcap}[1]{\begingroup\captionof{figure}{#1}\endgroup}
+\newcommand{\tblcap}[1]{\captionof{table}{#1}}
+\newcommand{\pairpic}[2]{\noindent\includegraphics[width=.489\linewidth]{#1}\hfill\includegraphics[width=.489\linewidth]{#2}\par}
+\newcommand{\notepara}[1]{\par\medskip\noindent\begingroup\setlength{\fboxsep}{9pt}%
+  \colorbox{Mist}{\parbox{\dimexpr\linewidth-2\fboxsep}{\color{Navy}\small #1}}\endgroup\par}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\renewcommand{\arraystretch}{1.27}
+\setlength{\parskip}{3.0pt}
+\setlength{\emergencystretch}{1.8em}
+\captionsetup{hypcap=false,font=small,labelfont=bf,labelsep=quad,skip=5pt}
+\captionsetup[table]{position=above}
+\ctexset{section={format=\raggedright\Large\bfseries\color{Navy},number=\arabic{section},
+  aftername=\quad,beforeskip=0pt,afterskip=10pt},
+  subsection={format=\raggedright\large\bfseries\color{Teal},beforeskip=10pt,afterskip=4pt}}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small\color{Teal}\sffamily\bfseries GENESIS\quad\textnormal{创世纪}}
+\fancyhead[R]{\small\color{Slate}数字逻辑与计算机组成实验\quad / \quad Lab 12}
+\fancyfoot[L]{\footnotesize\color{Slate}南京大学计算机学院\quad\studentname\quad\studentid}
+\fancyfoot[R]{\small\color{Teal}\sffamily\bfseries\thepage}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{Line}\leaders\hrule height .45pt\hfill}}
+\raggedbottom
+\begin{document}
+\begin{titlepage}
+\thispagestyle{empty}
+\noindent{\large\bfseries 南京大学计算机学院}\hfill{\color{Teal}\sffamily\bfseries LAB 12\quad / \quad 2026 秋季学期}\par
+\noindent{\color{Teal}\rule{\linewidth}{1.2pt}}\par
+\vspace{7mm}
+{\noindent\large 数字逻辑与计算机组成实验\quad 计算机系统实验报告\par}
+\vspace{4mm}
+{\noindent\fontsize{30}{39}\selectfont\bfseries\color{Navy}Genesis\quad 创世纪\par}
+\vspace{1mm}
+{\noindent\Large\color{Slate}基于 RV32I 的 FPGA 像素沙盒\par}
+\vspace{5mm}
+\noindent\includegraphics[width=\linewidth]{title.png}\par
+\vspace{2mm}
+{\centering\large\href{\repo}{\bfseries GitHub\quad\texttt{github.com/FelixFa06/Genesis}}\par}
+\vfill
+{\noindent\Large\bfseries\color{Navy}从打印 \texttt{Hello World!} 到创造一个世界\par}
+\vspace{5mm}
+\noindent{\color{Line}\rule{\linewidth}{.6pt}}\par
+\noindent\studentname\quad \studentid\hfill \texttt{\studentid @smail.nju.edu.cn}\par
+\noindent{\small\color{Slate}Nexys A7-100T\quad / \quad RV32I\quad / \quad Verilog 与裸机 C\hfill 2026 年 12 月}\par
+\end{titlepage}
+\setcounter{page}{1}
+\section{Genesis 的设计理念与系统概览}
+在终端键入 \key{hello}，屏幕会给出熟悉的 \code{Hello World!}。再输入 \key{world}，相同的字样出现在七座石台上方。按下空格，笔画从下沿开始松动，字母落到不同的平台上，有些沙从缝隙漏下去。屏幕上的一个字，怎样才能直接参与下一步的物理运算？
+
+\topic{设计思路}
+我把字形当作生成地形的模板。终端保留字符编码，世界层则把字模中每一个亮点展开成沙格。显示器用格子的值查颜色，物理引擎用同一个值判断能否下落。用户换一个单词，就改变了沙的总量和初始分布。开发板的倾角再决定沙落向哪里，地形决定水在哪里汇集，最后才有种子发芽的条件。
+
+\medskip
+\pairpic{grow.png}{fall.png}
+\vspace{1mm}
+\pairpic{rain.png}{bloom.png}
+\figcap{花园的四个阶段。左上为本版 RTL 输出的初始沙字，其余依次为项目演示预览中的落沙、降雨和生长画面。花园自带一层沙床，短词也能支持种植。\label{fig:story}}
+
+\topic{软硬件架构概览}
+Genesis 在一块 FPGA 上集成了五级流水线 RV32I 处理器、二维 GPU 和板载外设。以倾斜开发板为例，裸机 C 程序读取加速度计，判断重力方向，通过内存映射寄存器向 GPU 发出更新命令。物理引擎在后台计算沙水的新位置，VGA 同时显示当前画面。下一次翻页时，玩家就能看到沙粒转向。
+
+\clearpage
+\section{从流水线处理器到完整系统}
+\subsection{硬件分工}
+系统在 Nexys A7-100T 的 \code{xc7a100tcsg324-1} 上实现。顶层 \code{top.v} 将板载 100\,MHz 时钟四分频，产生 25\,MHz 系统时钟。上电时复位移位寄存器初值为全 1，随后逐拍移出复位状态，按下 CPU RESET 可重新启动。键盘、面板、传感器和 VGA 都围绕这个时钟工作。
+
+\begin{center}
+\resizebox{.93\linewidth}{!}{\input{figures/soc.tex}}
+\figcap{Genesis 的主要数据通路。CPU 负责编排外设，VGA 独立扫描，GPU 直接访问专用显存。}
+\end{center}
+\subsection{保留半周期访存时序}
+沿用 Lab10 的取指、译码、执行、访存、写回五级流水线。流水寄存器在下降沿推进，取指口和数据存储器读口在上升沿采样，寄存器堆也在上升沿写回。数据写时钟是系统时钟的反相，因此 RAM 和多数外设在系统下降沿接收写请求。
+
+\begin{center}
+\input{figures/clock.tex}
+\figcap{以一次 RAM 字载入为例，地址和读数据各占半个时钟周期。图中省略实际传播延迟。}
+\end{center}
+
+以读键盘后立即测试有效位为例，前一条载入指令处在 MEM 级时，后面的指令已到 EX 级。如果直接前递 ALU 结果，得到的将是键盘的地址。前递单元识别这种载入相关，暂停 IF、ID、EX，在通向 MEM 的位置插入气泡，等载入值进入 WB 再前递。若 EX 级确认分支跳转，则改写 PC 并清除两条更年轻的指令，避免错误路径上的写操作生效。
+
+\notepara{\textbf{外设如何接入流水线}\quad CPU 写一次寄存器就能启动整帧更新。GPU 用独立状态机完成计算，CPU 通过忙位判断何时能发出下一条命令。这样，复杂的物理规则就不会延长处理器的访存路径。}
+
+\clearpage
+\section{裸机启动与内存映射}
+\subsection{从复位向量到 \texttt{main}}
+PC 从 0 开始。链接脚本 \code{software/boot/link.ld} 把启动段、正文、只读常量和初值镜像放进 ROM。两个同步端口允许同拍取指和读取字符串常量。\code{boot.S} 把栈顶设在 \code{0x80020000}，向低地址增长，然后按字复制 \code{.data}，清零 \code{.bss}，再调用 C 入口。链接时为栈至少预留 4\,KiB，因此静态数据过大时会直接报错。
+
+交叉编译指定 \code{-march=rv32i} 和 \code{-mabi=ilp32}，关闭链接松弛和小数据寻址。处理器只解码 32 位基本整数指令，若混入压缩指令，取指步长就与实际指令长度不符。固件不依赖操作系统或宿主 C 库，乘除法等编译器辅助例程由 \code{libgcc} 提供。
+
+\medskip
+\begingroup\small
+\tblcap{CPU 字节地址与访问约定。LW、SW 分别表示字读写，SB 表示单字节写。}
+\begin{tabularx}{\linewidth}{@{}l l Y@{}}
+\toprule
+起始地址 & 访问方式 & 内容与有效范围\\ \midrule
+\code{0x00000000} & 只读 & 16 KiB ROM，末地址 \code{0x00003FFF}\\
+\code{0x80000000} & 读写 & 128 KiB RAM，末地址 \code{0x8001FFFF}\\
+\code{0x10000000} & LW / SW & 键盘，读出有效位和 ASCII，写一次弹出一个字符\\
+\code{0x10000004} & LW & 从复位开始计数的 32 位毫秒数\\
+\code{0x10000008} & SW & 低 5 位为首行，位 5 控制开机标题高亮\\
+\code{0x1000000C} & SW & 光标物理单元号，写 \code{0xFFF} 隐藏\\
+\code{0x10000010} & LW & 加速度快照，含有效、故障、序号和三轴数据\\
+\code{0x10000014} & LW / SW & 读开关与按键，写灯光状态和音效请求\\
+\code{0x20000000} & SB & 字符显存，$32\times70=2240$ 字节\\
+\code{0x30000000} & LW / SW & 读忙位或写 GPU 命令，偏移 4、8、12 分别写起点、参数、调色板\\
+\bottomrule
+\end{tabularx}\par\endgroup
+\subsection{为何键盘要显式出队}
+CPU 数据端口没有单独的读选通信号。若地址命中就弹出队首，一次轮询可能意外吃掉输入。固件用 \code{volatile} 保证每次查询都真正读取寄存器，待位 8 有效后取低八位，再写一个字确认消费。这样，场景程序可以先检查有没有按键，再决定是否调用阻塞式读键函数。
+
+\noindent\begin{minipage}[c]{.52\linewidth}\small
+\begin{verbatim}
+static inline char key_read(void) {
+    uint32_t event;
+    do {
+        event = KEY_DATA;
+    } while (!(event & 0x100u));
+    KEY_DATA = 1;
+    return (char)(event & 0xff);
+}
+\end{verbatim}
+\end{minipage}\hfill
+\begin{minipage}[c]{.438\linewidth}\small
+\textbf{按下小写 a 时}\par
+左侧为 \code{board.h} 中的读键函数。若队首为 \code{a}，读回值是 \code{0x161}，即有效位加上 ASCII 码 \code{0x61}。写 1 后队首前移，返回值取自写入前保留的局部变量。
+\end{minipage}\par
+\notepara{\textbf{跨层检查}\quad \code{board.h} 定义访问宽度，\code{genesis_soc.v} 同时检查地址、写使能和操作码。向字符区执行 SW 无法替代 SB。未映射地址读回零，写入被忽略。}
+
+\clearpage
+\section{终端、命令与小游戏}
+\subsection{从扫描码到光标}
+键盘接在开发板的 USB Host 口，FPGA 侧接收 PS/2 串行帧。接收器检查帧格式和奇校验，跟踪扩展前缀、释放前缀、左右 Shift 与 Caps Lock。有效字符进入 32 字节 FIFO，长按产生的重复通码也可入队。若队列已满，只有同拍出队才能腾出位置接收新字符。
+
+\medskip
+\noindent\begin{minipage}[c]{.493\linewidth}
+\includegraphics[width=\linewidth,trim=0 178 184 0,clip]{terminal.png}
+\end{minipage}\hfill
+\begin{minipage}[c]{.47\linewidth}\small
+\textbf{编辑边界}\par
+行缓冲区为 128 字节，末尾留一字节存放零。长度为零时退格无效，保护提示符。写满第 70 列后自动换行。若光标在下一行第 0 列，退格要先回上一行，再擦除第 69 列的字符。\par
+\textbf{终端显示}\par
+每个字符占 $9\times16$ 像素。用 ASCII 和字内行号查出位图，再取对应列。只有笔画和闪烁下划线覆盖世界层。
+\end{minipage}
+\figcap{整机 RTL 的 VGA 输出局部。测试台先键入 \texttt{hellx}，退格改成 \texttt{hello}，再测试数值边界与未知命令。图中 1\,ms 是加速输入时的模拟计时。}
+\subsection{滚动一行只清 70 格}
+屏幕显示 30 行，物理显存分配 32 行。逻辑位置 $(r,c)$ 的物理地址为
+\[
+  A=\texttt{0x20000000}+70\big((b+r)\bmod32\big)+c .
+\]
+当底行换行时，先清空物理行 $(b+30)\bmod32$，再将首行 $b$ 加一并回绕。新行在被清空时还不可见，旧的 29 行也无需搬动。相较于逐格重写 2100 个位置，一次滚屏的字符写入量降到 $1/30$。
+
+\subsection{命令分派和游戏状态}
+回车后，\code{execute} 跳过前导空格，在第一个分隔处截出命令，再去掉参数两端空格。\key{time} 输出复位以来的毫秒数。\key{fib n} 用两个无符号数迭代，$F_{47}=2\,971\,215\,073$，而 $F_{48}=4\,807\,526\,976$ 已超出 32 位无符号范围，故输入上限为 47。未知命令统一返回 \code{Unknown Command}。另有 \key{echo}、\key{clear} 和 \key{help}。
+
+\key{game} 取进入时的毫秒计数模 32 再加一，埋下一粒种子。玩家有六次有效猜测机会，\code{Higher} 和 \code{Lower} 指示下一次搜索方向。非法输入不扣次数，输入 \key{quit} 返回。不断对半缩小范围，六次足以覆盖全部 32 块地。
+
+\notepara{\textbf{边界用例}\quad 提示符 \code{genesis> } 占 9 列。在空提示符后连输 61 个 \code{x}，光标应恰好换至下一行第 0 列。此时退格再输入 \code{a}，上一行末两格应为 \code{xa}，下一行首格仍为空。整机测试同时检查这三格和光标位置。}
+
+\clearpage
+\section{二维 GPU 与双缓冲显示}
+\subsection{两种分辨率各自解决什么问题}
+若把 $640\times480$ 的 RGB444 像素紧密打包，双缓冲也需 $900$\,KiB。Genesis 将世界降至 $320\times240$，每格只保存一个 8 位调色板索引，两块显存合计 $153\,600$ 字节，即 150\,KiB。VGA 把每格显示成 $2\times2$ 像素，字符层仍用原生分辨率，因而保留了 70 列的可读终端。
+
+\medskip
+\pairpic{lake.png}{sand.png}
+\figcap{同一 GPU 的两类输出。左为 \texttt{demo} 的动态湖景，山脊由窄矩形插值绘出，飞鸟由直线组成。右为 \texttt{world} 的暂停首页，金色笔画在下一步就能下落。两图均采自整机 RTL。}
+
+\subsection{先写参数，最后提交命令}
+硬件一次接受一项任务，忙时忽略写入。驱动先轮询忙位，再写位置、尺寸或终点，最后写命令。矩形填充每拍处理一格，直线使用整数 Bresenham 算法，透明字形仅在字模置位处写入。\key{create [text]} 用同一字模绘制星空金字，按字符键退出。湖景中按空格可以切换终端叠加。
+
+\begin{center}
+\resizebox{.93\linewidth}{!}{\input{figures/banks.tex}}
+\figcap{一次更新的显存分工。分段表示访问次序，长度不表示实际周期。}
+\end{center}
+
+\subsection{从写完到可见}
+\code{STEP} 结束后，驱动提交 \code{PRESENT}，一直等到垂直同步起点才切换前台。扫描口独立读取旧画面，分块引擎通过另一个端口读旧格、写新格。若下一步还没算完，扫描口仍能完整显示旧帧。调色板为两块显存共用，改色立即生效，因此暂停时改变方向提示无需翻页。
+
+同步 BRAM 在时钟沿更新输出。扫描坐标也在同一沿前进，因此读地址应提前准备下一列，行消隐期间预取第 0 列。否则文字、世界和同步信号会差一个像素，行首也可能出现上一行的颜色。
+
+\clearpage
+\section{文字如何变成会流动的物质}
+\subsection{一次可以逐点核对的字形转换}
+世界层以高四位区分物质，低四位保存色阶、种类或年龄。空气为 \code{00}，沙为 \code{10} 至 \code{12}，水为 \code{20}、\code{21}，岩石为 \code{30} 至 \code{3F}，下文的格值均为十六进制。状态栏也采用岩石编码，因此改变重力时，标签留在原处。
+
+\code{sand_words} 先尝试四倍字模，每行能放 $\lfloor(320-32)/36\rfloor=8$ 个字符。默认短语在空格处分成两行，高度 $64+4+64=132$ 格，恰能放入 136 格高的区域。超过高度限制时，再试两倍和原尺寸。
+
+\notepara{\textbf{从字模预测沙量}\quad 对 \code{assets/vga_font.txt} 中两行文字的每个字模取低 9 位，逐行统计置位数。\code{Hello} 有 148 点，\code{World!} 有 185 点。因此初态有 $(148+185)\times4^2=5328$ 格字形沙。沙字场景没有预铺沙床，可单独检验这一预测。}
+
+\subsection{在互不重叠的块内交换}
+若从上往下原地修改，一粒沙可能在一次扫描内连续下落多次。若各格同时写邻格，又会出现两粒沙争抢同一空位的问题。物理引擎把画面划成互不相交的 $2\times2$ 块。每块依次读四格，用一拍选择置换，再依次写四格。超出边界的格子当作岩石，只读不写。
+
+\begin{center}
+\resizebox{.91\linewidth}{!}{\input{figures/blocks.tex}}
+\figcap{上排为向下重力的三个局部测试。下排固定粒子位置，仅展示分块边界，原先分属两块的沙和水在下一步进入同一块。}
+\end{center}
+
+硬件先旋转四个字节，使重力统一朝下。优先尝试两列竖直交换，沙能穿过空气和水，水只能落入空气。若两列都不能下落，再尝试斜滑，两个固体封角时禁止穿过。最后才按伪随机位尝试横向水气交换，再反向旋转。各步交错起点，每八步改变横纵相对奇偶性，使两种斜向都有机会参与。
+
+\topic{一条真实的绘图命令}
+以第一行的 \code{H} 为例，起点是 $((320-5\times36)/2,22)=(70,22)$。驱动先写位置字 \code{0x00160046}，再写 \code{0x02481003}。从高字节到低字节依次是缩放指数 2、字母 H 的编码 \code{48}、沙的索引 \code{10} 和字形操作码 \code{03}。这个字母的 43 个亮点共生成 $43\times16=688$ 格沙。
+
+\clearpage
+\section{积水如何铺开}
+\subsection{为什么含水场景多扫一次}
+仅靠 $2\times2$ 邻域，水横向一次最多挪一格，狭窄水柱下方的空缺也只能逐步上移。这样即便粒子数完全守恒，积水仍可能长期堆成陡坡。补充的 \code{water_sweep.v} 在后台完成一次沿重力反向的扫描。没有水且没有新水注入时，硬件跳过该阶段。
+
+每条带宽 16 格，相邻两步的条带边界错开 8 格。先考察相距 8 格的水和空气，中间七格必须全部是水或空气。水下方还要有支撑，或移动方向上紧邻两格都是水。这样既能让池水铺开，又不会把孤立雨滴横向抛走。横移后再让水落入下一行空隙，用两个行寄存器保留上下行，空位便能在本次扫描中继续向上传递。
+
+\begin{center}
+\input{figures/water.tex}
+\figcap{沿池底截取一条水平带，蓝色为水，浅灰为空气，深灰为岩石。箭头只标出一对候选格。下排中间有岩石，即使右侧有空位，水也不能穿墙。}
+\end{center}
+
+\subsection{用一道墙检验扩散规则}
+在 \code{tb_physics.v} 中，先在池底最左侧连续放四格水，保持重力向下。一次更新后，第 8 列出现了水，说明横向扩散已经超出相邻一格的范围。随后从相同的初始水池出发，在第 6 列分别加上整列沙和整列岩石。两种情况下，连续两步都没有水越过屏障。这里的列号从 0 开始。
+
+这个对照实验说明了检查整条路径的必要性。如果只看两端，隔墙的空气和远处的水也满足交换条件。即使发生穿墙，水的总量仍然守恒，单纯统计粒子数就会漏掉这个错误。
+
+\subsection{含水场景能否在一帧内完成更新}
+在 25\,MHz 下，VGA 每帧约为 16.8\,ms。按分块数和水流条带数的上限估算，两次扫描合计至多约 14.0\,ms。以半条降雨线被岩石遮挡的场景为例，\code{tb_gpu.v} 测得一次向下更新约用 13.5\,ms，后台新增 14 粒种子和 4 滴水，前台画面保持不变。
+
+\begin{center}
+\input{figures/budget.tex}
+\figcap{一次含水更新在显示帧中的占比。两段计算完成后，固件仍有时间提交翻页命令。}
+\end{center}
+
+\clearpage
+\section{从一粒种子到一棵树}
+\subsection{让生长成为可观察的事件}
+在花园里按 \key{F} 打开降雨，按 \key{G} 播种。雨水和种子从屏幕上方的 $y=19$ 行进入，入口不随重力旋转。每个双列块用线性反馈移位寄存器（LFSR）选择一列，普通雨滴约以 $1/32$ 的概率产生，暴雨和播种分别约为 $1/8$。粒子源只填充运动后留下的空格，播种和降雨使用互斥的位模式。
+
+种子可在空气中下落，并在指定伪随机位为 1 时沉入水中。每次分块时，植物规则在原始屏幕坐标系中检查当前块。种子正下方有沙、同一行另一格有水且尚有精灵名额时，种子吸收一滴水，变为固定根格。这个事件优先于同块内的运动，防止同一滴水既被吸收又流到别处。
+
+\begin{center}
+\input{figures/sprout.tex}
+\figcap{花种的局部状态变化。水被消耗一次，根格低四位从 0 逐渐增至 15，后续长大不再耗水。}
+\end{center}
+\subsection{怎样只用一格保存一株植物}
+混合种子、草种、花种和树种分别编码为 \code{40} 至 \code{43}。发芽后，根的高四位 5、6、7 对应草、花和树。固件每九个运行步发一次生长请求，年龄到 15 后饱和。使用奇数间隔可以轮换纵向分块相位。根是碰撞实体，枝叶只在显示时生成，树冠可与水重叠，遇岩石会被遮挡。
+
+\medskip
+\noindent\includegraphics[width=\linewidth]{garden.png}
+\figcap{项目的植物精灵 RTL 渲染样例。树冠的中心最高离根 49 格，半径 12 格，连根共 62 格。}
+
+\subsection{在扫描时画出枝叶}
+GPU 在写回时收集根的位置、种类和年龄，根列表与显存一起翻页。由于世界画面放大两倍，每行会在 VGA 上连续显示两次。渲染器利用这段时间，在另一块行缓存中画好下一行的枝叶。两块缓存交替使用，即使多株植物的树冠相互重叠，也不需要为整片花园另存一幅图像。
+
+按每行可用的绘制时间，系统把同时显示的植物数限制为 36 株。名额用满后，新种子仍可随沙水移动，既不会发芽，也不会消耗旁边的水滴。
+
+\notepara{\textbf{根与图像同步的检查}\quad 在暂停的沙床上方 $(160,198)$ 放下花种，再在同一位置用水笔浇水。水只能填入种子旁的空格。恢复一步后，后台根格为 \code{60}，此时可见精灵数仍为 0。翻页后数量变为 1，擦除根部再翻页则归零。这个测试能抓住枝叶早于根部显示一帧的问题。}
+
+\clearpage
+\section{交互方式与板载反馈}
+\subsection{从自动演示切换到手动控制}
+输入 \key{genesis} 可观看完整过程，也可在命令后附上自己的文字。片头的星光通过调色板轮换实现，空格可跳过。进入花园后，沙字短暂停留，随后落下堆成沙丘。雨水向低处汇集，系统分两次播种，最后停雨。演示进度跟随物理更新，暂停时整段流程也随之停下，恢复后不会错过播种。
+
+输入 \key{world} 直接进入暂停的沙字场景。数字键 \key{1} 至 \key{4} 依次选择沙字、瀑布、沙水混合和花园。用 \key{W/A/S/D} 锁定上、左、下、右，按 \key{T} 恢复倾斜。暂停时方向字母仍会变色，按空格后的第一步沿预览方向运行。\key{R} 重建场景并将重力设为向下，\key{Q} 退出到终端。
+
+\subsection{倾斜怎样变成四个方向}
+ADXL362 控制器使用 1.25\,MHz、模式 0 的 SPI 接口。完成软复位并核对器件标识后，按 100\,Hz 配置测量。检测到数据就绪时连续读取三轴高字节，与六位序号一起发布。CPU 只需一次 LW 即可读到同一时刻的三轴值。\key{tilt} 可显示读数、等待或故障状态。
+
+开关一侧朝向使用者，以 $Y$ 轴判左右、$X$ 轴判上下。主轴绝对值须至少为 16，且比另一轴大至少 6。连续两个不同序号的样本给出相同候选方向才转向。例如 $(X,Y)=(8,-21)$ 指向右侧，而 $(18,-21)$ 接近对角线，仍保持原方向。传感器异常时，重力保持原方向，控制器自动重试。
+
+\notepara{\textbf{暂停时的控制约定}\quad 按 G 只保存一批待播的种子，恢复后播撒一次。按 F、G、R 或切换场景会结束自动流程。手动锁定重力后，移动开发板不会抢回方向控制，直到按 T。}
+
+\subsection{在 \texttt{god} 模式下自由造景}
+\noindent\begin{minipage}[c]{.465\linewidth}
+\includegraphics[width=\linewidth]{god.png}
+\figcap{造景模式的 RTL 初始帧。白色光标指示落笔点，金色标签指示沙笔和暂停。}
+\end{minipage}\hfill
+\begin{minipage}[c]{.5\linewidth}\small
+\textbf{落笔}\quad WASD 或方向按钮移动，E 或中心键绘制。数字 1 至 8 对应沙、岩石、水、花种、树种、草种、橡皮和混合种子。SW2 至 SW0 的二进制值加一即工具编号。\par
+\textbf{控制}\quad 空格或 SW3 控制运行。F 循环切换天气，SW4 开小雨，SW5 优先开启暴雨。SW7 拨起后跟随倾斜。进入时读取开关，此后只有发生变化的开关组更新对应选项。\par
+\textbf{反馈}\quad LED16 暂停时为琥珀色，晴、小雨和暴雨分别为绿、青、紫。SW6 使能 J8 音频输出。
+\end{minipage}
+
+\medskip
+面板输入经过同步和消抖，避免一次按压触发多次操作。切换工具和种子发芽时，硬件用相位累加器和衰减包络合成短音。雨声来自滤波后的伪随机噪声，暴雨时音量随之增大。两路声音混合后通过 PWM 输出，引脚只驱动低电平或释放为高阻，由板上电阻上拉。
+
+\clearpage
+\section{验证方法与实验结果}
+\subsection{由局部规则到整机}
+在 WSL 的 Ubuntu 环境下重新运行 \code{scripts/sim.py}，五个单元测试台及一个整机测试台均输出 \code{GENESIS PASS}。验证时把两种问题分开。规则测试回答某种输入应当得到怎样的输出，整机测试则确认这个输入确实能从键盘到达硬件，并让用户看到正确结果。测试台等待光标、忙位、翻页或指定扫描坐标出现，同时设置超时，避免固定延迟掩盖时序错误。
+
+\medskip
+\begingroup\small
+\tblcap{Icarus Verilog 回归。每行对应一个测试台及其主要判据。}
+\begin{tabularx}{\linewidth}{@{}l YY@{}}
+\toprule
+测试台 & 激励 & 检查结果\\ \midrule
+\code{tb_units} & 字节写、符号扩展、坏帧、双 Shift、满队列 & 错帧恢复，回车与退格正确，队列回绕后顺序不变\\
+\code{tb_gpu} & 越界图元、透明字模、翻页、降雨和冻结落笔 & 后台按预期更新，前台、状态栏及冻结相位受保护\\
+\code{tb_physics} & 局部枚举，千步换向，400 步播种和降雨 & 封闭系统逐色守恒，岩石固定，干沙不发芽，雨后出现成熟植株\\
+\code{tb_adxl362} & SPI 引脚模型注入错误标识、数据停更和复位 & 快照整组发布，序号回绕，故障后重新初始化\\
+\code{tb_garden} & 按钮抖动、静音、精灵满载、树冠边界 & 灯色及 PWM 正确，精灵不越界，树冠上方无重复图案\\
+\code{tb_top} & PS/2 驱动实际固件，执行命令、切换重力和造景 & 检查光标与 VGA 像素，核对暂停播种、退出及音频低电平和高阻\\
+\bottomrule
+\end{tabularx}\par\endgroup
+
+\subsection{如何发现“总数没变，颜色却错了”}
+四种基本物质、四个位置、四个重力方向和两种扩散开关共有 $4^4\times4\times2=2048$ 种局部输入。测试给同类粒子也附上不同的低位标签，要求输出中每个原始字节恰好出现一次，岩石还必须留在原位。这样可以识别复制了某种色阶又丢弃另一种色阶的错误。
+
+再在 $16\times12$ 网格运行 1000 步，每 23 步换一次重力，逐轮检查每格恰写一次，比较更新前后 256 个索引的直方图。守恒结论只适用于关闭粒子源、画笔和生长的阶段。对带生命事件的场景则单独检查沙量、干燥期、积水和成熟植株。
+
+\subsection{从输出引脚反查沙量}
+用当前固件编译 ROM，沿用整机测试台的 PS/2 激励和传感器模型，在有效区按坐标顺序记录 RGB444。每幅图收到 307\,200 个像素。排除上下各 36 行状态栏后，沙字页金色 \code{0xFD8} 共 21\,312 像素，每个 $2\times2$ 像素块内部同色。换算得 $21\,312/4=5328$ 格，与字模独立计数吻合。
+
+\notepara{\textbf{对照试验}\quad 在相同的干燥前台和半行岩壁下，普通降雨与播种同时启用时得到 4 滴水，切换为只开暴雨时得到 11 滴。这里报告的是给定伪随机序列的一次结果，单帧样本不用于估计长期降雨概率。}
+
+\clearpage
+\section{实现结果、调试与复现}
+\subsection{资源与时序}
+用 RISC-V 裸机 GCC 编译后，固件占用 13\,396 字节，约为片上 ROM 容量的 82\%。Vivado 布线结果显示，25\,MHz 下已约束的内部路径均满足建立和保持时间要求。
+
+\medskip
+\begingroup\small
+\tblcap{系统实现与验证结果}
+\begin{tabularx}{\linewidth}{@{}lY@{}}
+\toprule
+阶段 & 记录与结论\\ \midrule
+Vivado 2020.2 实现 & 84 个 RAMB36、1 个 RAMB18、3 个 DSP48E1。25\,MHz 下最差建立余量 $+2.969$\,ns，保持余量 $+0.052$\,ns，无 DRC 错误。\\
+XSim RTL & 整机回归通过，覆盖终端启动、沙字暂停、切换沙水混合场景和自由造景。\\
+布线后引脚仿真 & 通过 PS/2 输入并编辑 \code{hello} 命令，逐像素核对 VGA 前六行，确认回显、命令结果与新提示符均正确。\\
+实板演示 & 在 Nexys A7-100T 上完成了从片头、文字落沙到降雨播种的演示。\\
+\bottomrule
+\end{tabularx}\par\endgroup
+
+\subsection{三个容易被正常画面掩盖的问题}
+\textbf{坏帧之后的第一键。} 键盘若在扩展或释放前缀之后中断，下一次普通按键可能被当成前一次的后缀。接收器在超时后丢弃残帧，出错时清除前缀。测试先注入错校验或半帧，再发送普通按键，检查恢复后的首字符。
+
+\textbf{暂停时画一笔，旧画面为何会回来？} 翻页后后台可能还停在上一帧。如果只在后台画一个点就再次翻页，其他位置将一起回退。为此，暂停编辑使用冻结的 \code{STEP} 复制当前前台，只在 $18\le y<222$ 的落笔区域修改结果，保持分块相位和随机状态。普通笔刷覆盖 $9\times9$ 格且只填空气，种子只写中心，橡皮可以擦掉根格。
+
+\textbf{树冠为何可能在高处再出现？} 若过早把相对高度截成六位，相隔 64 格的两处会得到相同坐标。精灵模块先检查完整高度再取低位。测试同时检查成熟树冠顶端和更高的空白点，保证树能长高且不会重复。
+
+\subsection{复现条件}
+在独立 Genesis 仓库根目录，用 Python 3.8 以上版本运行 \code{python scripts/sim.py}。Icarus 依次执行单元和整机回归，加入 \code{--xsim} 可改用 Vivado 做 RTL 整机仿真，\code{--pins} 则重新实现并检查布线后引脚。开发板接好 VGA、USB Host 键盘和 JTAG，使用 \code{python scripts/build.py build} 生成 \code{build/genesis.bit}，再执行 \code{python scripts/build.py prog} 配置 FPGA。
+
+\clearpage
+\section{实验总结与资料来源}
+\subsection{从一条命令回看系统设计}
+这次实验中，我最看重的是从按键到物质的整条路径。在 Lab11 中，键盘字符到达显存，显示出来，处理就结束了。到了 Lab12，键盘字符先由 C 程序解释。相同的字模在终端里是显示数据，在世界里又能定义物理初态。默认短语的 333 个点最终对应 5328 格沙，这个数量可以一路从字模文件核对到 VGA 引脚。它把软件排版、绘图命令、显存地址和扫描倍率联系到了一起。
+
+\textbf{分工取决于更新频率。} 输入解析、故事节奏和工具选择都可能反复修改，写在 C 中更方便。逐格读写、邻域交换和精灵扫描有固定的时间上限，适合放到硬件。比如让一棵树在物理网格中只占一个根格，省下了维护树冠碰撞的成本，代价是雨滴会穿过叶片。这个取舍直接决定了玩家看到的现象。
+
+\textbf{守恒与观感需要分别验证。} 水量守恒的场景里，积水仍可能堆成陡坡，或穿过一堵墙。这让我改变了测试方式。除了逐格核对数量，我还在同一个水池里加上或移除障碍，观察水能到达哪里。这样，玩家画下的一道岩壁就对应了一条可以直接验证的规则。
+
+\subsection{系统演示流程}
+\begingroup\small
+\noindent\begin{tabularx}{\linewidth}{@{}lY@{}}
+\toprule
+操作 & 交互过程\\ \midrule
+终端与游戏 & 键入 \code{hellx} 后退格改成 \code{hello}，再执行 \code{time}、\code{fib 12}、\code{oops}。用长行与连续回车检查滚屏，进 \code{game} 后用 \code{quit} 退出。\\
+沙水与倾斜 & 输入 \code{world NJU}，暂停时压低开发板左侧，观察 A 高亮再恢复运行。按 S 锁定向下，切换 3 观察沙沉入水，按 T 恢复倾斜。\\
+开花与造景 & 按 Q 退出后输入 \code{genesis} 查看演示。再进入 \code{god}，用 5 和 E 放树种，按 F 开雨并恢复运行，观察接触湿沙后能否扎根。\\
+\bottomrule
+\end{tabularx}\par\endgroup
+
+\subsection{参考资料与工具}
+\begingroup\small
+\noindent [1] 南京大学《实验十二　计算机系统》，2025 年秋，尤其是第 12.5 节的终端验收要求。\par
+\noindent [2] 南京大学《计算机系统扩展指导书》，2026 年秋，第 13.1、13.2 节。另参阅《数字逻辑与计算机组成实验十二介绍》，第 2 至 5 页。\par
+\noindent [3] \href{\repo/tree/f8203e7f01fbeaf0924d89e0f5c490a1a6b4d8d1}{Genesis 源码（f8203e7）}，\href{\repo/blob/f8203e7f01fbeaf0924d89e0f5c490a1a6b4d8d1/docs/architecture.md}{架构与时序}、\href{\repo/blob/f8203e7f01fbeaf0924d89e0f5c490a1a6b4d8d1/docs/development.md}{开发与验证记录}和\href{\repo/blob/f8203e7f01fbeaf0924d89e0f5c490a1a6b4d8d1/docs/origins.md}{代码与板级资料来源}。处理器及存储器沿用 Lab10 基础，键盘、VGA 和字模来自 Lab11，独立工程可单独构建。\par
+\medskip
+\noindent [4] OpenAI Codex（AI），用于核对源码、运行仿真、采集 VGA 画面、撰写报告及制图排版。\par
+\medskip
+\noindent\textbf{工程入口}\quad \href{\repo}{\texttt{github.com/FelixFa06/Genesis}}\par
+\noindent 硬件入口为 \code{rtl/top.v}，场景控制见 \code{software/graphics/scene.c}，仿真断言位于 \code{sim/}。原创部分以 MIT 许可发布，课程材料、字模和板级约束保留各自的权利。\par
+\medskip
+\noindent 含封面在内的六幅画面采自整机 RTL 的 VGA 输出，图~\ref{fig:story} 的后三帧来自项目预览，植物样例来自 \code{docs/garden.png}。\par
+\endgroup
+\end{document}

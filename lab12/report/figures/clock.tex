@@ -1,0 +1,14 @@
+% 一个普通 RAM 字载入在 MEM 级的逻辑时序示意（不含布线延迟）
+\begin{tikzpicture}[x=1cm,y=1cm,font=\small]
+\fill[Light] (1.8,0) rectangle (6.5,1.04);
+\fill[Warm] (6.5,0) rectangle (11.2,1.04);
+\foreach \x/\lab in {1.8/{下降沿},6.5/{上升沿},11.2/{下降沿}}{
+  \draw[Slate,densely dashed] (\x,-.12)--(\x,1.25);
+  \node[anchor=south,text=Slate,font=\footnotesize] at (\x,1.25){\lab};}
+\draw[Navy,very thick] (.35,.85)--(1.8,.85)--(1.8,.42)--(6.5,.42)--(6.5,.85)--(11.2,.85)--(11.2,.42)--(12.65,.42);
+\node[font=\footnotesize] at (4.15,.77){地址建立 \quad 20 ns};
+\node[font=\footnotesize] at (8.85,.39){读数据返回 \quad 20 ns};
+\node at (1.8,-.41){EX/MEM 给出地址};
+\node at (6.5,-.41){RAM 采样地址};
+\node at (11.2,-.41){MEM/WB 锁存数据};
+\end{tikzpicture}

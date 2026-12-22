@@ -1,0 +1,26 @@
+% 逻辑连线，省略复位、控制位和部分反馈信号
+\begin{tikzpicture}[x=1cm,y=1cm,font=\small,
+ box/.style={draw=Line,fill=Mist,rounded corners=2pt,minimum height=1.14cm,
+ minimum width=3.25cm,align=center,inner sep=3pt},
+ flow/.style={->,>=stealth,draw=Teal,line width=.95pt},
+ tag/.style={font=\footnotesize,fill=white,inner sep=1pt,text=Slate}]
+\node[box] (rom) at (1.7,5.35) {双端口 ROM\\16 KiB};
+\node[box,fill=Navy,text=white,draw=Navy] (cpu) at (6,5.35) {五级 RV32I\\裸机 C 固件};
+\node[box] (ram) at (10.3,5.35) {数据 RAM\\128 KiB};
+\node[box,minimum width=11.85cm,minimum height=.72cm,fill=Light,draw=Teal]
+(bus) at (6,3.72) {数据端口与地址译码 \quad \texttt{genesis\_soc}};
+\draw[flow] (rom)--node[tag]{取指}(cpu);
+\foreach \a in {rom,cpu,ram} \draw[flow,<->] (\a.south)--(\a.south |- bus.north);
+\node[box] (io) at (1.7,2.1) {键盘 FIFO、定时器\\加速度计、面板};
+\node[box] (term) at (6,2.1) {字符 RAM、字模\\行基址与光标};
+\node[box] (gpu) at (10.3,2.1) {二维 GPU\\绘图、物理、精灵};
+\draw[flow,<->] (io.north)--(io.north |- bus.south);
+\draw[flow,<-] (term.north)--(term.north |- bus.south);
+\draw[flow,<->] (gpu.north)--(gpu.north |- bus.south);
+\node[box,minimum height=.95cm] (pin) at (1.7,.1) {PS/2、SPI、板载 I/O};
+\node[box,minimum height=.95cm,minimum width=7.55cm,fill=Warm] (vga)
+ at (8.15,.1) {图层合成与 VGA 扫描 \quad $640\times480$};
+\draw[flow,<->] (io)--(pin);
+\draw[flow] (term.south)--node[tag]{文字与覆盖位}(term.south |- vga.north);
+\draw[flow] (gpu.south)--node[tag]{世界 RGB}(gpu.south |- vga.north);
+\end{tikzpicture}

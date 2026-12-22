@@ -1,0 +1,14 @@
+% 按测试台第一次向下更新的分块、水流两段计数，在一个 VGA 帧内同比例绘制。
+\begin{tikzpicture}[x=1cm,y=1cm,font=\small]
+\pgfmathsetmacro{\firstcut}{13*172.8/420}
+\pgfmathsetmacro{\lastcut}{13*336.68/420}
+\fill[Teal] (0,0) rectangle (\firstcut,.81);
+\fill[Navy] (\firstcut,0) rectangle (\lastcut,.81);
+\fill[Warm] (\lastcut,0) rectangle (13,.81);
+\node[white] at (.5*\firstcut,.405){分块更新};
+\node[white] at (.5*\firstcut+.5*\lastcut,.405){水流扩散};
+\node[Navy] at (6.5+.5*\lastcut,.405){剩余时间};
+\foreach \x/\labeltext in {0/{0},\lastcut/{13.5 ms},13/{16.8 ms}}{
+  \draw[Slate] (\x,-.05)--(\x,-.2);
+  \node[below,font=\footnotesize,text=Slate] at (\x,-.19){\labeltext};}
+\end{tikzpicture}

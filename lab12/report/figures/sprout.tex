@@ -1,0 +1,18 @@
+\begin{tikzpicture}[x=1cm,y=1cm,font=\small]
+\foreach \x/\bg/\leftval/\rightbg/\rightval/\lbl in {
+ 0/Warm/42/Water/20/花种与水,
+ 5/Light/60/Air/00/发芽,
+ 10/Light/6F/Air/00/成熟}{
+ \begin{scope}[shift={(\x,0)}]
+ \fill[\bg] (0,.68) rectangle (1.1,1.36);
+ \fill[\rightbg] (1.1,.68) rectangle (2.2,1.36);
+ \fill[Sand] (0,0) rectangle (2.2,.68);
+ \draw[white,thick] (0,.68)--(2.2,.68) (1.1,0)--(1.1,1.36);
+ \node at (.55,1.02){\texttt{\leftval}};
+ \node at (1.65,1.02){\texttt{\rightval}};
+ \foreach \xx in {.55,1.65}{\node at (\xx,.34){\texttt{10}};}
+ \node at (1.1,-.34){\lbl};
+ \end{scope}}
+\draw[Teal,thick,->,>=stealth] (2.44,.68)--node[above,font=\footnotesize]{吸收一滴水}(4.76,.68);
+\draw[Teal,thick,->,>=stealth] (7.44,.68)--node[above,font=\footnotesize]{逐级增长}(9.76,.68);
+\end{tikzpicture}
